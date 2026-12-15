@@ -1,0 +1,95 @@
+name: Mirror tangjyy.com
+
+# Weekly text mirror + monthly mirror with images, each published as a
+# timestamped GitHub Release. Times below are UTC; Asia/Taipei is UTC+8.
+on:
+  schedule:
+    - cron: "17 19 * * 1"   # weekly:  Tuesday 03:17 Asia/Taipei
+    - cron: "17 20 14 * *"  # monthly: 15th    04:17 Asia/Taipei
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Mirror mode
+        type: choice
+        options: [weekly, monthly]
+        default: weekly
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    # Ordinary code pushes do nothing. A push whose commit message carries
+    # [mirror-weekly] or [mirror-monthly] runs that mirror once — this is
+    # how the first release was triggered and how a missed run is retried.
+    if: >-
+      github.event_name != 'push' ||
+      contains(github.event.head_commit.message, '[mirror-weekly]') ||
+      contains(github.event.head_commit.message, '[mirror-monthly]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      TZ: Asia/Taipei
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Decide mode
+        id: mode
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          INPUT_MODE: ${{ inputs.mode }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          mode=weekly
+          if [ "$EVENT" = "schedule" ] && [ "$SCHEDULE" = "17 20 14 * *" ]; then
+            mode=monthly
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            mode="$INPUT_MODE"
+          elif [ "$EVENT" = "push" ]; then
+            case "$COMMIT_MESSAGE" in
+              *"[mirror-monthly]"*) mode=monthly ;;
+            esac
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Mirror mode: $mode"
+
+      - name: Mirror the site
+        run: |
+          if [ "${{ steps.mode.outputs.mode }}" = "monthly" ]; then
+            python3 -u mirror.py --images
+          else
+            python3 -u mirror.py
+          fi
+
+      - name: Package release assets
+        run: python3 scripts/package_release.py --mode "${{ steps.mode.outputs.mode }}"
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -a
+          . dist/release.env
+          set +a
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; nothing to do."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            dist/tangjyy-*.zip \
+            dist/baiziwen-jieci-*.html \
+            dist/sha256sums.txt \
+            --title "$TITLE" \
+            --notes-file dist/release-notes.md
+          echo "Published $TAG"

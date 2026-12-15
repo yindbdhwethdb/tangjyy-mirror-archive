@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# 產出的快照（含下載內容，不入庫）
+snapshots/
+快照/
+
+# 執行期暫存
+_run.log
+._probe/
+_test/
+
+# 發佈 / 建置暫存
+*.zip
+_rel_check/
+
+# 作業系統
+.DS_Store
+Thumbs.db
+
+# Release packaging output
+dist/
