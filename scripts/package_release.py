@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import sys
 import zipfile
@@ -150,7 +151,8 @@ def main(argv):
 
     with open(os.path.join(args.dist, "release.env"), "w",
               encoding="utf-8") as fh:
-        fh.write("TAG=%s\nTITLE=%s\n" % (tag, title))
+        fh.write("TAG=%s\nTITLE=%s\n"
+                 % (shlex.quote(tag), shlex.quote(title)))
 
     print("tag=%s files=%d zip=%.2f MB" % (
         tag, file_count, os.path.getsize(zip_path) / 1048576.0))
